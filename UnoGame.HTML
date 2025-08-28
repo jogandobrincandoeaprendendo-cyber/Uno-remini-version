@@ -1,0 +1,226 @@
+ <!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Uno Especial</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: #2a2a2a;
+      color: white;
+      text-align: center;
+      overflow: hidden;
+    }
+    #game, #setup {
+      display: none;
+      padding: 20px;
+    }
+    .card {
+      width: 80px;
+      height: 120px;
+      border-radius: 10px;
+      margin: 5px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+      font-weight: bold;
+      color: #fff;
+      cursor: grab;
+      user-select: none;
+      position: relative;
+    }
+    .card::before, .card::after {
+      content: "❤❄";
+      position: absolute;
+      font-size: 14px;
+      opacity: 0.6;
+    }
+    .card::before { top: 5px; left: 5px; }
+    .card::after { bottom: 5px; right: 5px; }
+    .red { background: #e74c3c; }
+    .green { background: #27ae60; }
+    .blue { background: #2980b9; }
+    .yellow { background: #f1c40f; color: #000; }
+    #discardPile, #drawPile {
+      width: 100px;
+      height: 140px;
+      border: 3px dashed #fff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin: 20px;
+      border-radius: 10px;
+    }
+    #transitionScreen {
+      position: fixed;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      background: black;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      font-size: 40px;
+      color: white;
+      animation: spin 1s linear infinite;
+      z-index: 100;
+    }
+    @keyframes spin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+  </style>
+</head>
+<body>
+  <div id="setup">
+    <h1>Configuração do Jogo</h1>
+    <label>Quantos jogadores?</label>
+    <input type="number" id="numPlayers" min="2" max="6" value="2"><br><br>
+    <div id="playerNames"></div>
+    <button onclick="startSetup()">Confirmar</button>
+  </div>
+
+  <div id="game">
+    <h2 id="turnInfo"></h2>
+    <div>
+      <div id="drawPile">Monte</div>
+      <div id="discardPile">Descarte</div>
+    </div>
+    <div id="hand"></div>
+  </div>
+
+  <div id="transitionScreen">Próximo Turno</div>
+
+  <script>
+    const colors = ["red","green","blue","yellow"];
+    const specials = ["+1","Troca","+6","+10","+X2"];
+    let players = [], hands = [], discardPile = [], drawPile = [], currentPlayer = 0;
+
+    document.getElementById("setup").style.display = "block";
+
+    function startSetup(){
+      let num = document.getElementById("numPlayers").value;
+      let namesDiv = document.getElementById("playerNames");
+      namesDiv.innerHTML = "";
+      for(let i=0;i<num;i++){
+        namesDiv.innerHTML += `<input placeholder="Nome do jogador ${i+1}" id="p${i}"><br>`;
+      }
+      namesDiv.innerHTML += `<br><button onclick=\"startGame(${num})\">Iniciar</button>`;
+    }
+
+    function generateDeck(){
+      let deck = [];
+      // 95% números
+      for(let c of colors){
+        for(let n=0;n<=9;n++){
+          for(let i=0;i<2;i++) deck.push({color:c,value:n});
+        }
+      }
+      // 5% especiais
+      for(let c of colors){
+        for(let s of specials){
+          if(Math.random()<0.05) deck.push({color:c,value:s});
+        }
+      }
+      return shuffle(deck);
+    }
+
+    function shuffle(a){
+      for(let i=a.length-1;i>0;i--){
+        const j=Math.floor(Math.random()*(i+1));
+        [a[i],a[j]]=[a[j],a[i]];
+      }
+      return a;
+    }
+
+    function startGame(num){
+      players=[]; hands=[]; discardPile=[];
+      for(let i=0;i<num;i++){
+        players.push(document.getElementById("p"+i).value||`Jogador ${i+1}`);
+      }
+      drawPile = generateDeck();
+      for(let i=0;i<num;i++){
+        hands[i]=[];
+        for(let j=0;j<7;j++) hands[i].push(drawPile.pop());
+      }
+      discardPile.push(drawPile.pop());
+      document.getElementById("setup").style.display="none";
+      document.getElementById("game").style.display="block";
+      currentPlayer=0;
+      updateUI();
+    }
+
+    function updateUI(){
+      document.getElementById("hand").innerHTML="";
+      let hand = hands[currentPlayer];
+      for(let i=0;i<hand.length;i++){
+        let card = hand[i];
+        let div = document.createElement("div");
+        div.className = `card ${card.color}`;
+        div.textContent = card.value;
+        div.draggable = true;
+        div.ondragstart = (e)=>{
+          e.dataTransfer.setData("index",i);
+        };
+        document.getElementById("hand").appendChild(div);
+      }
+      document.getElementById("discardPile").textContent = discardPile[discardPile.length-1].value;
+      document.getElementById("discardPile").className = "card "+discardPile[discardPile.length-1].color;
+      document.getElementById("discardPile").ondragover = (e)=>e.preventDefault();
+      document.getElementById("discardPile").ondrop = (e)=>{
+        let i = e.dataTransfer.getData("index");
+        playCard(i);
+      };
+      document.getElementById("turnInfo").textContent = `Vez de ${players[currentPlayer]}`;
+    }
+
+    function playCard(i){
+      let card = hands[currentPlayer][i];
+      let top = discardPile[discardPile.length-1];
+      if(card.color===top.color || card.value===top.value){
+        discardPile.push(card);
+        hands[currentPlayer].splice(i,1);
+        nextTurn(card);
+      } else {
+        alert("Jogada inválida!");
+      }
+    }
+
+    function nextTurn(card){
+      currentPlayer = (currentPlayer+1)%players.length;
+      // efeitos especiais
+      if(card.value==="+1") hands[currentPlayer].push(drawPile.pop());
+      if(card.value==="+6") for(let i=0;i<6;i++) hands[currentPlayer].push(drawPile.pop());
+      if(card.value==="+10") for(let i=0;i<10;i++) hands[currentPlayer].push(drawPile.pop());
+      if(card.value==="+X2"){
+        let qty = hands[currentPlayer].length*2;
+        for(let i=0;i<qty;i++) hands[currentPlayer].push(drawPile.pop());
+      }
+      if(card.value==="Troca"){
+        let rand = Math.floor(Math.random()*players.length);
+        [hands[currentPlayer],hands[rand]]=[hands[rand],hands[currentPlayer]];
+      }
+      // compra automática até achar jogável
+      autoDraw();
+    }
+
+    function autoDraw(){
+      let canPlay = hands[currentPlayer].some(c=>c.color===discardPile[discardPile.length-1].color||c.value===discardPile[discardPile.length-1].value);
+      while(!canPlay && drawPile.length>0){
+        hands[currentPlayer].push(drawPile.pop());
+        canPlay = hands[currentPlayer].some(c=>c.color===discardPile[discardPile.length-1].color||c.value===discardPile[discardPile.length-1].value);
+      }
+      showTransition();
+    }
+
+    function showTransition(){
+      document.getElementById("transitionScreen").style.display="flex";
+      setTimeout(()=>{
+        document.getElementById("transitionScreen").style.display="none";
+        updateUI();
+      },1500);
+    }
+  </script>
+</body>
+</html>
